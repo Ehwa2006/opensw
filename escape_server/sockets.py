@@ -14,7 +14,7 @@ from pydantic import BaseModel, ValidationError
 from .engine import GameSession
 from .hints import HintProvider
 from .manager import SessionManager
-from .models import ActionResult, GameError, Status
+from .models import ActionResult, GameError, GameResult, Status
 from .repository import GameRepository
 from .schemas import Interact, ResumeGame, StartGame, SubmitAnswer, UseItem
 
@@ -47,6 +47,18 @@ def register_handlers(
             await send_error(sid, "no_session", "진행 중인 게임이 없다. start_game 을 먼저 보내라.")
         return session
 
+    async def send_game_over(sid: str, result: GameResult) -> None:
+        await sio.emit(
+            "game_over",
+            {
+                "status": result.status.value,
+                "score": result.score,
+                "elapsed_sec": result.elapsed_sec,
+                "hints_used": result.hints_used,
+            },
+            to=sid,
+        )
+
     async def finish(session: GameSession) -> None:
         """게임 종료 처리. 여러 번 호출돼도 한 번만 실행된다."""
         if session.reported:
@@ -56,16 +68,7 @@ def register_handlers(
         await repo.save_result(result)
         sid = manager.sid_of(session)
         if sid:
-            await sio.emit(
-                "game_over",
-                {
-                    "status": result.status.value,
-                    "score": result.score,
-                    "elapsed_sec": result.elapsed_sec,
-                    "hints_used": result.hints_used,
-                },
-                to=sid,
-            )
+            await send_game_over(sid, result)
         else:  # 접속이 끊긴 채 끝난 세션은 정리
             manager.drop(session)
 
@@ -142,8 +145,11 @@ def register_handlers(
             return
         await sio.emit("state_update", session.snapshot(), to=sid)
         if session.status is not Status.PLAYING:
-            session.reported = False  # 재접속한 클라이언트에게 결과를 다시 보내준다
-            await finish(session)
+            if session.reported:
+                # 이미 저장된 결과다. DB 에는 다시 저장하지 않고 game_over 만 다시 보내준다.
+                await send_game_over(sid, session.result())
+            else:
+                await finish(session)
 
     @sio.on("get_state")
     async def on_get_state(sid, data=None):

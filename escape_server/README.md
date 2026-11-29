@@ -1,6 +1,6 @@
 # 방탈출 게임 서버 (C 게임 코어 + Python socket.io, 싱글 플레이)
 
-> 이 문서는 저장소 루트의 `app/`·`native/`(C 코어 방탈출 서버)에 대한 설명이다. 아래 명령은 **저장소 루트**에서 실행한다.
+> 이 문서는 저장소 루트의 `escape_server/`·`native/`(C 코어 방탈출 서버)에 대한 설명이다. 아래 명령은 **저장소 루트**에서 실행한다.
 > LOST SIGNAL 게임 설명은 루트 [`README.md`](../README.md), 랭킹 서버는 [`server/`](../server/README.md)를 본다.
 
 게임 규칙(퍼즐 판정, 인벤토리, 시간, 힌트, 점수)은 **C**로 작성했고,
@@ -17,7 +17,7 @@ Godot --socket.io--> [Python: FastAPI + python-socketio] --ctypes--> [C: escape.
 2. 프로젝트 폴더에서:
    ```
    python -m pip install -r requirements-dev.txt
-   python -m uvicorn app.main:app --reload --port 8000
+   python -m uvicorn escape_server.main:app --reload --port 8000
    ```
 3. 브라우저에서 http://localhost:8000/health 가 열리면 성공.
 4. (선택) 새 PowerShell 에서 Godot 없이 한 판 테스트: `python scripts/play_demo.py`
@@ -44,7 +44,7 @@ native/                  <- C 게임 코어
 ├── tests/test_core.c    C 단위 테스트
 ├── Makefile, build.bat  빌드
 └── escape.dll           Windows x64 미리 빌드본
-app/                     <- Python 서버
+escape_server/           <- Python 서버
 ├── main.py              진입점 (Repository / HintProvider 를 갈아끼우는 지점)
 ├── sockets.py           Socket.IO 이벤트 핸들러
 ├── native.py            ctypes 바인딩 (escape.h 구조체와 1:1 대응)
@@ -66,6 +66,7 @@ docs/EVENTS.md           Godot 담당자에게 줄 이벤트 명세
 
 ## 테스트
 ```
-python -m pytest        # Python <-> C 통합 테스트
+python -m pytest        # Python <-> C 통합 테스트 (루트의 pytest.ini 가 tests/ 만 돌린다)
 cd native && make test  # C 단위 테스트
 ```
+랭킹 DB 테스트는 `server/` 폴더에서 따로 돌린다: `cd server && python -m pytest`

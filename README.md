@@ -107,7 +107,7 @@ shaders/robot_cam.gdshader  로봇 카메라 효과 (노이즈/스캔라인/글�
 assets/                     모델(FBX), 텍스처(JPG), 음악, 폰트, materials.json
 tools/                      에셋 변환·자동 테스트 스크립트
 server/                     랭킹 서버 (FastAPI + Socket.IO + SQLite) → server/README.md
-app/, native/               C 코어 방탈출 서버 (별도 프로토타입) → app/README.md
+escape_server/, native/     C 코어 방탈출 서버 (별도 프로토타입) → escape_server/README.md
 ```
 
 ### 맵 수정하기

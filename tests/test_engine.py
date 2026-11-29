@@ -1,9 +1,9 @@
 """Python 래퍼 + C 코어 통합 테스트 (C 라이브러리를 먼저 빌드해야 한다)."""
 import pytest
 
-from app.engine import GameSession
-from app.models import GameError, Status
-from app.scenario import load_scenarios
+from escape_server.engine import GameSession
+from escape_server.models import GameError, Status
+from escape_server.scenario import load_scenarios
 
 
 class FakeClock:
