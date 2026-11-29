@@ -1,5 +1,8 @@
 # 방탈출 게임 서버 (C 게임 코어 + Python socket.io, 싱글 플레이)
 
+> 이 문서는 저장소 루트의 `app/`·`native/`(C 코어 방탈출 서버)에 대한 설명이다. 아래 명령은 **저장소 루트**에서 실행한다.
+> LOST SIGNAL 게임 설명은 루트 [`README.md`](../README.md), 랭킹 서버는 [`server/`](../server/README.md)를 본다.
+
 게임 규칙(퍼즐 판정, 인벤토리, 시간, 힌트, 점수)은 **C**로 작성했고,
 Godot 클라이언트와의 통신은 **python-socketio**(오픈소스)가 맡는다.
 Python은 ctypes 로 C 라이브러리(`escape.dll`)를 호출한다.
