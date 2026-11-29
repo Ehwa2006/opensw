@@ -18,6 +18,9 @@ MODELS = ["qwen2.5:3b", "qwen2.5:7b", "gemma3:4b"]
 PATH = [("창고", 0.0), ("복도", 0.15), ("영안실", 0.35), ("복도", 0.6), ("로비", 0.8)]
 
 
+TOKENS: dict[str, str] = {}
+
+
 def seed_run(rng: random.Random, player: str) -> None:
     mode = "offline" if rng.random() < 0.25 else "llm"
     win = rng.random() < 0.6
@@ -29,7 +32,9 @@ def seed_run(rng: random.Random, player: str) -> None:
     def battery_at(frac: float) -> float:
         return round(100 - (100 - end_battery) * frac, 1)
 
-    run_id = db.create_run(player, rng.choice(MODELS), "demo")
+    res = db.create_run(player, rng.choice(MODELS), "demo", token=TOKENS.get(player))
+    TOKENS[player] = res["token"] or TOKENS[player]
+    run_id = res["run_id"]
     db._backdate(run_id, total + 5)
     stop = len(PATH) if win else rng.randint(1, len(PATH))   # 패배면 중간 방에서 신호 두절
     for room, frac in PATH[:stop]:
@@ -62,16 +67,20 @@ def main() -> None:
 
     rng = random.Random(args.seed)
     count = 0
-    for player in PLAYERS:
-        for _ in range(rng.randint(1, 3)):
-            seed_run(rng, player)
-            count += 1
+    try:
+        for player in PLAYERS:
+            for _ in range(rng.randint(1, 3)):
+                seed_run(rng, player)
+                count += 1
+    except db.Forbidden:
+        raise SystemExit("데모 플레이어가 이미 있습니다 (이름 토큰은 처음 만들 때만 받을 수 있음). "
+                         "--reset 으로 다시 만드세요.")
     print(f"데모 기록 {count}판 추가 → {path}\n")
 
     for mode in db.MODES:
         print(f"[{mode}] TOP 5")
         for r in db.get_leaderboard(mode, 5):
-            print(f"  {r['rank']:>2}위  {r['name']:<8}  {r['play_sec']:7.1f}초  "
+            print(f"  {r['rank']:>2}위  {r['name']:<8}  {r['play_sec']:7.1f}초(서버)  "
                   f"배터리 {r['battery']:4.1f}%  명령 {r['orders']}회  ({r['model']})")
     s = db.get_stats()
     print(f"\n전체 {s['finished']}판, 클리어율 {s['clear_rate']}, 신호 두절 위치: {s['death_rooms']}")

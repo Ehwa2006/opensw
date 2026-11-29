@@ -9,6 +9,11 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import db
+
+# 길이·범위 제한은 db.py의 값을 그대로 쓴다 (두 곳의 검증이 어긋나지 않도록).
+# 최종 검증은 db.py가 하고, 여기서는 형식이 틀린 요청을 422로 먼저 걸러 준다.
+
 # Socket.IO 이벤트 이름
 EV_RUN_EVENT = "run:event"                 # 게임 → 서버
 EV_RUN_NEWS = "run:news"                   # 서버 → 전체
@@ -28,22 +33,25 @@ class _In(BaseModel):
 
 class RunCreate(_In):
     """POST /api/runs"""
-    player: str = Field(min_length=1, max_length=16)
-    model: str = Field(default="", max_length=64)
-    version: str = Field(default="dev", max_length=16)
+    player: str = Field(min_length=1, max_length=db.NAME_MAX)
+    model: str = Field(default="", max_length=db.TEXT_MAX)
+    version: str = Field(default="dev", max_length=db.VERSION_MAX)
+    token: Optional[str] = Field(default=None, max_length=db.TEXT_MAX)
 
 
 class RunCreated(BaseModel):
+    """token은 이름을 처음 쓸 때만 문자열, 그 외에는 null. 게임은 이름별로 저장해 둔다."""
     run_id: int
+    token: Optional[str] = None
 
 
 class RunFinish(_In):
     """POST /api/runs/{run_id}/finish"""
     result: Result
-    time_sec: float = Field(ge=0, le=86400)
-    llm_wait_sec: float = Field(default=0, ge=0, le=86400)
+    time_sec: float = Field(ge=0, le=db.TIME_MAX)
+    llm_wait_sec: float = Field(default=0, ge=0, le=db.TIME_MAX)
     battery: float = Field(ge=0, le=100)
-    orders: int = Field(ge=0, le=100000)
+    orders: int = Field(ge=0, le=db.ORDERS_MAX)
     mode: Mode
 
 
@@ -70,13 +78,17 @@ class Leaderboard(BaseModel):
 
 # ---------------------------------------------------------------- Socket.IO
 
-class RunEvent(_In):
-    """run:event (게임 → 서버)"""
-    run_id: int
+class EventBody(_In):
+    """POST /api/runs/{run_id}/events 본문 (게임이 쓰는 방식)"""
     type: EventType
     t_sec: float = Field(ge=0)
-    room: str = Field(default="", max_length=64)
+    room: str = Field(default="", max_length=db.TEXT_MAX)
     battery: Optional[float] = Field(default=None, ge=0, le=100)
+
+
+class RunEvent(EventBody):
+    """run:event (Socket.IO로 보내는 방식, 하위 호환용)"""
+    run_id: int
 
 
 class RunNews(BaseModel):
