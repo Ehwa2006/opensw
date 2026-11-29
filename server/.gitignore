@@ -1,0 +1,11 @@
+# 로컬 DB 파일은 커밋하지 않는다
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 파이썬 가상환경·캐시 (README의 python -m venv .venv)
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
