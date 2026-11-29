@@ -1,7 +1,7 @@
 """Godot 클라이언트 대신 서버를 끝까지 플레이해 보는 테스트 스크립트.
 
 사용법:
-  터미널 1: uvicorn app.main:app --port 8000
+  터미널 1: uvicorn escape_server.main:app --port 8000
   터미널 2: python scripts/play_demo.py [http://localhost:8000]
 """
 import asyncio

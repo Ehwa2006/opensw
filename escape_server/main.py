@@ -1,4 +1,4 @@
-"""진입점. 실행: uvicorn app.main:app --reload --port 8000
+"""진입점. 실행: uvicorn escape_server.main:app --reload --port 8000
 
 Godot 클라이언트는 ws://<host>:8000/socket.io/ 로 접속한다.
 """
