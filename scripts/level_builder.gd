@@ -3,6 +3,8 @@ extends Node3D
 ## ASCII 지도로 버려진 정신병원 맵을 만든다.
 ## 바닥/벽/천장 메시, 충돌체, 프롭(Abandoned Asylum 에셋), 조명, 카드키, 비상구 문을 생성한다.
 
+signal exit_opened      # 비상구가 열림 (랭킹 서버 이벤트용)
+
 const CELL := 3.0
 const WALL_H := 3.2
 
@@ -500,6 +502,7 @@ func open_exit(has_key: bool) -> String:
 	if not has_key:
 		return "⚠ 잠겨 있습니다. 문 옆에 카드키 판독기가 깜빡입니다."
 	exit_open = true
+	exit_opened.emit()
 	_exit_shape.disabled = true
 	var o := find_object("EXIT")
 	o["name"] = "비상구(열림)"

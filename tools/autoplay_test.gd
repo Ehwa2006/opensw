@@ -1,6 +1,8 @@
 extends SceneTree
 ## 자동 플레이 테스트: 오프라인 해석기로 시작 → 카드키 → 비상구 탈출까지 실제 물리로 진행한다.
 ## godot --headless -s res://tools/autoplay_test.gd -- --autotest
+## 랭킹 서버까지 확인: ... -- --autotest --ranking-server=http://127.0.0.1:8000 --ranking-name=AUTO
+##   (실제 서버 기본 설정으로 띄워도 이 경로의 기록은 승리로 인정되어야 한다)
 
 const ORDERS := [
 	"문 열어",                 # 열 문이 없음 (경고만)
@@ -30,6 +32,15 @@ func _init() -> void:
 		print("결과: ", game.last_results)
 		await physics_frame
 		await physics_frame
-	print("\n상태=%s  배터리=%.1f  카드키=%s  위치=%s" % [game.state, game.battery, game.robot.has_keycard, game.robot.global_position])
-	print("AUTOPLAY ", "PASS" if game.state == "win" else "FAIL")
-	quit(0 if game.state == "win" else 1)
+	print("\n상태=%s  시간=%.1f초  배터리=%.1f  카드키=%s  위치=%s" % [game.state, game.elapsed, game.battery, game.robot.has_keycard, game.robot.global_position])
+	var ok: bool = game.state == "win"
+	if game.ranking.host != "":
+		var waited := 0.0
+		while game.ranking_pending and waited < 10.0:
+			await process_frame
+			waited += get_root().get_process_delta_time()
+		var res: Dictionary = game.last_ranking
+		print("RANKING ", res)
+		ok = ok and res.get("ok", false) and res["data"].get("rank") != null
+	print("AUTOPLAY ", "PASS" if ok else "FAIL")
+	quit(0 if ok else 1)

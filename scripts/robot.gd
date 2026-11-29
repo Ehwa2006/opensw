@@ -4,6 +4,8 @@ extends CharacterBody3D
 
 signal moved(meters: float)
 signal motion_done
+signal room_entered(room: String)     # 출입구를 지나 새 방에 들어옴 (랭킹 서버 이벤트용)
+signal keycard_taken
 
 const MOVE_SPEED := 1.1          # m/s
 const TURN_SPEED := 80.0         # deg/s
@@ -207,7 +209,9 @@ func _pass_door(obj: Dictionary) -> String:
 	var r2 := await do_move(LevelBuilder.CELL + 2.4)
 	if r2["blocked"] != "":
 		return "⚠ 출입구를 지나다 %s에 막힘" % r2["blocked"]
-	return "[%s] 출입구 통과 → %s" % [obj["id"], level.room_name_at(global_position)]
+	var room := level.room_name_at(global_position)
+	room_entered.emit(room)
+	return "[%s] 출입구 통과 → %s" % [obj["id"], room]
 
 
 func _pick_up() -> String:
@@ -215,6 +219,7 @@ func _pick_up() -> String:
 	if not key.is_empty() and _flat_dist(key["pos"]) < float(key["radius"]) + 1.3:
 		has_keycard = true
 		level.take_keycard()
+		keycard_taken.emit()
 		return "보안 카드키를 집었습니다!"
 	return "⚠ 손이 닿는 곳에 주울 만한 물건이 없습니다"
 
