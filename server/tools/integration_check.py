@@ -9,7 +9,10 @@
 실제 서버를 점검할 때는 진짜 랭킹이 더러워지지 않게 테스트용 DB로 띄우고,
 빠른 클리어도 받아 주도록 최소 클리어 시간을 0으로 둔다:
 
-    LOST_SIGNAL_DB=/tmp/it.db LOST_SIGNAL_MIN_WIN_SEC=0 uvicorn app.main:asgi_app --port 8000
+    LOST_SIGNAL_DB=/tmp/it.db LOST_SIGNAL_MIN_WIN_SEC=0 LOST_SIGNAL_MAX_WIN_BATTERY=100 \
+        uvicorn app.main:asgi_app --port 8000
+
+가짜 서버(python tools/mock_server.py)는 이 설정이 기본이다.
 
 [7]번 단계는 Godot의 WebSocketPeer가 보낼 프레임(Engine.IO v4 / Socket.IO v5)을 그대로 흉내 낸다.
 여기서 통과하면 Godot 쪽도 같은 문자열만 보내면 된다.
@@ -120,10 +123,19 @@ def main() -> int:
     st, _ = http("POST", f"{base}/api/runs", {"player": ""})
     check(st == 422, "빈 이름 → 422", f"{st}")
     st, body = http("POST", f"{base}/api/runs", {"player": player, "model": "qwen2.5:3b", "version": "it"})
-    if not check(st == 200 and isinstance(body.get("run_id"), int), "POST /api/runs → run_id", f"{st} {body}"):
+    if not check(st == 200 and isinstance(body.get("run_id"), int) and isinstance(body.get("token"), str),
+                 "POST /api/runs → run_id, 처음 쓰는 이름이면 token", f"{st} {body}"):
         return summary()
-    run_id = body["run_id"]
+    run_id, token = body["run_id"], body["token"]
     started = time.monotonic()
+
+    def t_now() -> float:            # 게임처럼 판 시작부터 잰 시간을 보낸다
+        return round(time.monotonic() - started, 2)
+
+    st, _ = http("POST", f"{base}/api/runs", {"player": player.lower()})
+    check(st == 403, "같은 이름을 토큰 없이 → 403", f"{st}")
+    st, body = http("POST", f"{base}/api/runs", {"player": player, "token": token})
+    check(st == 200 and body.get("token") is None, "같은 이름 + 토큰 → 200 (token은 null)", f"{st} {body}")
 
     print("[3] Socket.IO 접속 (관찰자 + 게임)")
     news_q: queue.Queue = queue.Queue()
@@ -142,7 +154,7 @@ def main() -> int:
 
     try:
         print("[4] run:event 보내기 (ack)")
-        ev = {"run_id": run_id, "type": "room_enter", "t_sec": 5.0, "room": "복도", "battery": 97.5}
+        ev = {"run_id": run_id, "type": "room_enter", "t_sec": t_now(), "room": "복도", "battery": 97.5}
         try:
             ack = game.call("run:event", ev, timeout=TIMEOUT)
             check(isinstance(ack, dict) and ack.get("ok") is True, "ack {ok: true}", f"{ack}")
@@ -160,6 +172,16 @@ def main() -> int:
         check(news is not None and news.get("name") == player and news.get("room") == "복도",
               "run:news {run_id, name, type, room, battery, t_sec, rank}", f"{news}")
 
+        print("[5-2] REST로 이벤트 보내기 (게임이 쓰는 방식)")
+        st, body = http("POST", f"{base}/api/runs/{run_id}/events",
+                        {"type": "room_enter", "t_sec": t_now(), "room": "영안실", "battery": 95.0})
+        check(st == 200 and body.get("name") == player and body.get("room") == "영안실",
+              "POST /api/runs/{id}/events → run:news 내용", f"{st} {body}")
+        news = wait_for(news_q, lambda n: n.get("run_id") == run_id and n.get("room") == "영안실")
+        check(news is not None, "REST 이벤트도 run:news로 전달", f"{news}")
+        st, _ = http("POST", f"{base}/api/runs/{run_id}/events", {"type": "keycard", "t_sec": 9999.0})
+        check(st == 422, "서버 시계보다 앞선 t_sec → 422", f"{st}")
+
         print("[6] 판 종료 오류 처리")
         win = {"result": "win", "time_sec": 0.0, "llm_wait_sec": 0.0, "battery": 61.5,
                "orders": 12, "mode": "llm"}
@@ -167,9 +189,11 @@ def main() -> int:
         check(st == 404, "없는 run 종료 → 404", f"{st}")
         st, _ = http("POST", f"{base}/api/runs/{run_id}/finish", {**win, "mode": "cheat"})
         check(st == 422, "잘못된 mode → 422", f"{st}")
+        st, _ = http("POST", f"{base}/api/runs/{run_id}/finish", win)
+        check(st == 422, "카드키·비상구 이벤트 없이 승리 → 422", f"{st}")
 
         print("[7] Godot 방식(WebSocketPeer 원시 프레임)으로 이벤트 보내기")
-        raw_ev = {"run_id": float(run_id), "type": "keycard", "t_sec": 9.0, "room": "", "battery": 90.0}
+        raw_ev = {"run_id": float(run_id), "type": "keycard", "t_sec": t_now(), "room": "", "battery": 90.0}
         try:
             ok, detail = raw_socketio_emit(ws_url, "run:event", raw_ev)   # run_id를 float로 (Godot처럼)
         except Exception as e:  # noqa: BLE001
@@ -178,12 +202,16 @@ def main() -> int:
         news = wait_for(news_q, lambda n: n.get("run_id") == run_id and n.get("type") == "keycard")
         check(news is not None, "원시 프레임 이벤트도 run:news로 전달", f"{news}")
 
+        st, _ = http("POST", f"{base}/api/runs/{run_id}/events",
+                     {"type": "exit_open", "t_sec": t_now(), "room": "로비", "battery": 70.0})
+        check(st == 200, "exit_open 이벤트", f"{st}")
+
         print("[8] 승리 기록")
         win["time_sec"] = round(time.monotonic() - started, 2)
         st, body = http("POST", f"{base}/api/runs/{run_id}/finish", win)
         if not check(st == 200 and isinstance(body.get("rank"), int), "finish → {rank: 정수}", f"{st} {body}"):
             if st == 422:
-                print("        실제 서버라면 LOST_SIGNAL_MIN_WIN_SEC=0 으로 띄웠는지 확인하세요.")
+                print("        실제 서버라면 LOST_SIGNAL_MIN_WIN_SEC=0 LOST_SIGNAL_MAX_WIN_BATTERY=100 으로 띄웠는지 확인하세요.")
             return summary()
         rank = body["rank"]
         news = wait_for(news_q, lambda n: n.get("run_id") == run_id and n.get("type") == "win")
@@ -192,7 +220,7 @@ def main() -> int:
         check(board is not None and board.get("mode") == "llm", "leaderboard:update에 새 기록 포함", f"{board}")
         st, _ = http("POST", f"{base}/api/runs/{run_id}/finish", win)
         check(st == 409, "같은 판 두 번 종료 → 409", f"{st}")
-        ack = game.call("run:event", {**ev, "t_sec": 99.0}, timeout=TIMEOUT)
+        ack = game.call("run:event", {**ev, "t_sec": t_now()}, timeout=TIMEOUT)
         check(isinstance(ack, dict) and ack.get("code") == 409, "끝난 판에 이벤트 → ack code 409", f"{ack}")
 
         print("[9] 랭킹 반영")
