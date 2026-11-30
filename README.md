@@ -130,6 +130,10 @@ cd server && python -m pytest && python tools/integration_check.py --url http://
 # 가짜 Ollama 서버로 LLM 연동 경로 검사
 python3 tools/mock_ollama.py 11500 &
 godot --headless -s res://tools/llm_test.gd -- --autotest http://127.0.0.1:11500
+
+# Esc 정지 검사 (이동 중 / LLM 응답 대기 중) — 1.5초 늦게 답하는 가짜 서버 사용
+python3 tools/mock_ollama.py 11501 - 1.5 &
+godot --headless -s res://tools/esc_test.gd -- --autotest http://127.0.0.1:11501
 ```
 
 ## 에셋 다시 만들기

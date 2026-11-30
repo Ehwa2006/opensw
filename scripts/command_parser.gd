@@ -94,7 +94,7 @@ static func _pick_target(visible: Array, kinds: Array, text: String) -> String:
 
 ## 규칙 기반 해석기. visible = Robot.visible_objects()
 static func parse_offline(text: String, visible: Array) -> Dictionary:
-	var clauses := RegEx.create_from_string("그리고|그 ?다음|다음에|한 ?뒤에?|한 ?후에?|하고 나서|,|\\.|하고\\s").sub(text, "|", true).split("|", false)
+	var clauses := RegEx.create_from_string("그리고|그 ?다음|다음에|한 ?뒤에?|한 ?후에?|하고 나서|,|\\.|하고\\s|(?<=[가돌])고\\s").sub(text, "|", true).split("|", false)
 	var actions: Array[Dictionary] = []
 	var id_re := RegEx.create_from_string("(?i)\\b(D\\d+|P\\d+|K|EXIT)\\b")
 	for raw_clause in clauses:

@@ -16,6 +16,7 @@ var llm: LlmClient
 
 var battery := 100.0
 var busy := false
+var _stop_requested := false   # Esc로 현재 명령 취소
 var offline := false
 var state := "play"           # play / win / dead
 var elapsed := 0.0
@@ -39,7 +40,7 @@ var last_ranking := {}
 var _run_tried := false
 
 var _log: RichTextLabel
-var _input: LineEdit
+var _entry: LineEdit
 var _status: Label
 var _osd_left: Label
 var _osd_right: Label
@@ -104,8 +105,14 @@ func _physics_process(_delta: float) -> void:
 		_win()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("stop_robot") and busy:
+## Esc 정지: 입력창(LineEdit)이 포커스를 갖고 있어도 먼저 받도록 _input에서 처리한다.
+## LLM 응답을 기다리는 중에 눌러도 응답이 온 뒤 행동을 실행하지 않는다.
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed("stop_robot") or event.is_echo():
+		return
+	get_viewport().set_input_as_handled()
+	if busy and not _stop_requested:
+		_stop_requested = true
 		robot.abort()
 		_say("[color=#ffb070]■ 정지 명령[/color]")
 
@@ -114,7 +121,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_submit(text: String) -> void:
 	text = text.strip_edges()
-	_input.clear()
+	_entry.clear()
 	if text == "":
 		return
 	if text.begins_with("/"):
@@ -128,7 +135,9 @@ func _on_submit(text: String) -> void:
 ## 조종사 명령 하나를 처리한다 (테스트에서도 호출)
 func submit_order(text: String) -> void:
 	busy = true
-	_input.editable = false
+	_stop_requested = false
+	robot.clear_abort()
+	_entry.editable = false
 	_say("[color=#8fd8ff]▶ 조종사:[/color] " + text.replace("[", "[lb]"))
 	if not _run_tried:
 		await _start_run()
@@ -149,17 +158,21 @@ func submit_order(text: String) -> void:
 			_say("[color=#ff9060]⚠ LLM 오류: %s → 오프라인 해석기로 처리[/color]" % result["error"])
 			run_offline = true
 			result = CommandParser.parse_offline(text, robot.visible_objects())
-	_say("[color=#b8ffb0]R-7:[/color] " + String(result["reply"]).replace("[", "[lb]"))
-	await _execute(result["actions"])
+	if _stop_requested:
+		_say("[color=#ffb070]   · 명령 취소됨 (행동 실행 안 함)[/color]")
+	else:
+		_say("[color=#b8ffb0]R-7:[/color] " + String(result["reply"]).replace("[", "[lb]"))
+		await _execute(result["actions"])
+	_stop_requested = false
+	robot.clear_abort()
 	busy = false
-	_input.editable = true
-	_input.grab_focus()
+	_entry.editable = true
+	_entry.grab_focus()
 	_set_status("대기 중  |  Esc 정지  /help 도움말")
 
 
 func _execute(actions: Array) -> void:
 	last_results.clear()
-	robot.clear_abort()
 	for a in actions:
 		if state != "play" or robot.is_aborted() or battery <= 0.0:
 			break
@@ -533,20 +546,20 @@ func _build_ui() -> void:
 	vb.add_child(hb)
 	var prompt := _make_label(hb, 18, Color(0.5, 1, 0.65))
 	prompt.text = "R-7 >"
-	_input = LineEdit.new()
-	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_input.placeholder_text = "로봇에게 지시하기... (Enter)"
-	_input.add_theme_font_size_override("font_size", 18)
+	_entry = LineEdit.new()
+	_entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_entry.placeholder_text = "로봇에게 지시하기... (Enter)"
+	_entry.add_theme_font_size_override("font_size", 18)
 	var isb := StyleBoxFlat.new()
 	isb.bg_color = Color(0, 0.1, 0.05, 0.8)
 	isb.set_content_margin_all(6)
-	_input.add_theme_stylebox_override("normal", isb)
-	_input.add_theme_stylebox_override("focus", isb)
-	_input.text_submitted.connect(_on_submit)
-	hb.add_child(_input)
+	_entry.add_theme_stylebox_override("normal", isb)
+	_entry.add_theme_stylebox_override("focus", isb)
+	_entry.text_submitted.connect(_on_submit)
+	hb.add_child(_entry)
 	_status = _make_label(hb, 14, Color(0.6, 0.75, 0.62))
 	_status.text = "대기 중"
-	_input.call_deferred("grab_focus")
+	_entry.call_deferred("grab_focus")
 
 
 func _make_label(parent: Control, size: int, color: Color) -> Label:
